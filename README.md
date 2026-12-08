@@ -1,6 +1,11 @@
 # Seatalk 1 to NMEA 0183 bridge
 
+> [!WARNING]
+> **Work in progress. Not ready for production use.** Firmware, wiring, and bench validation are unfinished. Do not flash this onto a boat without your own testing. WiFi credentials in this tree are placeholders (`your-ssid` / `your-password`). If those are left as-is, the firmware starts an access point `seatalk-bridge` with password `change-me`, which is also a placeholder.
+
 ESP32 firmware that bridges Raymarine Seatalk 1 and NMEA 0183 on a DevKitC-style ESP32-WROOM-32E board. Apparent wind, depth, and water speed leave the Seatalk bus as NMEA 0183, on the RS-422 wire and over WiFi UDP/TCP port 10110. GPS from the plotter is copied back onto Seatalk. NMEA 2000 is not implemented. GPIO4 and GPIO5 are left untouched so a later SN65HVD230 can sit on TWAI without moving these pins.
+
+Wiring for the parts in this build (power, Seatalk optocouplers, NMEA RS-422) is in [HARDWARE.md](HARDWARE.md). That page is a plan. It is not a tested installation.
 
 There is no board in this build. `make test` runs the host codec tests. `pio run` compiles the firmware. It does not flash anything.
 
@@ -21,6 +26,8 @@ Seatalk is not put on a hardware UART. The ESP32 UART only does 5–8 data bits,
 | Seatalk TX | 27 | LTV-817 LED. Open-collector onto the bus is the phototransistor, not the GPIO. |
 | Later NMEA 2000 | 4 TX, 5 RX | Reserved. Never configured. |
 | Do not use | 0, 2 | Strapping pins. |
+
+Connection diagrams for these pins, the opto paths, the Waveshare A/B pairs, and the 12 V feed are in [HARDWARE.md](HARDWARE.md).
 
 GPIO26/27 are the Seatalk pair (the plan also allowed 32/33). Both are normal I/O, not strapping pins, and not the USB UART. This build assumes a WROOM-32E. A WROVER maps PSRAM onto GPIO16/17 and would collide with NMEA.
 
@@ -147,6 +154,8 @@ pio run
 PlatformIO is not required for the host tests. The firmware target downloads the Espressif toolchain on first use.
 
 ## Bench, once the parts exist
+
+Power and opto wiring are drawn in [HARDWARE.md](HARDWARE.md). Measure the buck at about 5 V before it touches the ESP32, and do not rewire a live Seatalk or NMEA bus. These checks come after that.
 
 1. Power the DevKit from USB. Do not connect 12 V to the ESP32. Confirm the boot log on the CH340 port at 115200. It prints the pin map and the invert flags. It must not print bare NMEA sentences; those are only on UART2 and WiFi.
 2. GPIO27 should rest near 0 V (`SEATALK_TX_ACTIVE_HIGH` 1, LED off). GPIO26 should rest high (pull-up, LED off). GPIO17 should rest near 0 V (NMEA invert on). GPIO4 and GPIO5 should not be driven.
