@@ -4,7 +4,7 @@
 // Logical space is a UART 0: Seatalk DATA pulled to ground, NMEA start bit.
 
 // Recommended Seatalk RX wiring (SEATALK_RX_INVERT 0):
-//   Seatalk +12 V -- 4.7 k -- LTV-817 LED anode, cathode to Seatalk DATA.
+//   Seatalk +12 V -- 4.7 k -- optocoupler LED anode, cathode to Seatalk DATA.
 //   ESP32 3V3 -- 10 k -- GPIO -- phototransistor collector, emitter to ESP GND.
 // Idle (DATA at 12 V) leaves the LED off and the GPIO high.
 // A talker pulling DATA to ground lights the LED and pulls the GPIO low.
@@ -38,8 +38,8 @@ inline bool seatalk_tx_bus_is_mark(bool gpio_high, bool active_high) {
     return !led_on;
 }
 
-// Waveshare TTL TO RS422 (B) is a non-inverting TTL UART to RS-422 transceiver:
-// a high TTL pin drives T+ positive with respect to T- (their A+ / B- labels).
+// An isolated TTL to RS-422 converter of this kind is a non-inverting TTL UART to RS-422 transceiver:
+// a high TTL pin drives T+ positive with respect to T- (A+ / B- on modules that label them that way).
 // NMEA 0183 mark is the opposite: line A negative with respect to line B.
 // uart_invert 1 makes a logical mark drive the TTL pin low, which is NMEA mark
 // when T+ is wired to NMEA A and T- to NMEA B.

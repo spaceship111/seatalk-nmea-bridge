@@ -9,7 +9,7 @@ void setup() {
     Serial.begin(USB_LOG_BAUD);
     delay(50);
     // GPIO4 and GPIO5 stay at their reset state. They are reserved for a
-    // later SN65HVD230 / TWAI peripheral and must not be driven here.
+    // later CAN transceiver on the TWAI peripheral and must not be driven here.
     logf("[sys] seatalk bridge WROOM-32E");
     logf("[sys] nmea uart2 rx %d tx %d baud %d invert rx %d tx %d", PIN_NMEA_RX, PIN_NMEA_TX,
          NMEA0183_BAUD, NMEA_RX_INVERT, NMEA_TX_INVERT);

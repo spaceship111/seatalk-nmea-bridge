@@ -5,7 +5,7 @@
 // to "free up" a GPIO: NMEA 2000 is added later on GPIO4/GPIO5, and the
 // USB console owns GPIO1/GPIO3.
 
-// NMEA 0183 TTL toward the Waveshare TTL TO RS422 (B). UART2 default pins.
+// NMEA 0183 TTL toward an isolated TTL to RS-422 converter. UART2 default pins.
 static constexpr int PIN_NMEA_RX = 16;
 static constexpr int PIN_NMEA_TX = 17;
 
@@ -15,7 +15,7 @@ static constexpr int PIN_NMEA_TX = 17;
 static constexpr int PIN_SEATALK_RX = 26;
 static constexpr int PIN_SEATALK_TX = 27;
 
-// Reserved for a later SN65HVD230 on TWAI. Nothing in this firmware may
+// Reserved for a later CAN transceiver on TWAI. Nothing in this firmware may
 // call pinMode, gpio_config, or digitalWrite on these.
 static constexpr int PIN_N2K_TWAI_TX = 4;
 static constexpr int PIN_N2K_TWAI_RX = 5;
@@ -33,7 +33,7 @@ static_assert(PIN_SEATALK_RX != PIN_N2K_TWAI_TX && PIN_SEATALK_TX != PIN_N2K_TWA
                   PIN_SEATALK_RX != PIN_N2K_TWAI_RX && PIN_SEATALK_TX != PIN_N2K_TWAI_TX,
               "Seatalk must not use the TWAI pins");
 
-// Standard NMEA 0183 is 4800 8N1. Many plotters, including some Onwa sets,
+// Standard NMEA 0183 is 4800 8N1. Many chart plotters
 // can be switched to 38400. Override with -DNMEA0183_BAUD=38400.
 #ifndef NMEA0183_BAUD
 #define NMEA0183_BAUD 4800
@@ -48,7 +48,7 @@ static_assert(PIN_SEATALK_RX != PIN_N2K_TWAI_TX && PIN_SEATALK_TX != PIN_N2K_TWA
 #define NMEA_TX_INVERT 1
 #endif
 
-// Seatalk RX. 0 matches the recommended LTV-817 wiring (idle/mark = GPIO high).
+// Seatalk RX. 0 matches the recommended PC817-class optocoupler wiring (idle/mark = GPIO high).
 // Set to 1 if the phototransistor sources the pin against a pull-down.
 #ifndef SEATALK_RX_INVERT
 #define SEATALK_RX_INVERT 0
@@ -97,7 +97,7 @@ static_assert(PIN_SEATALK_RX != PIN_N2K_TWAI_TX && PIN_SEATALK_TX != PIN_N2K_TWA
 #define GPS_PERIOD_MS 1000
 #endif
 
-// High nibble of datagrams 0x50 and 0x51. Raystar 120 was observed to send
+// High nibble of datagrams 0x50 and 0x51. A Seatalk GPS talker was observed to send
 // 0x0 or 0xA. Knauf says the meaning is unknown. Not used as a hemisphere flag.
 #ifndef SEATALK_LATLON_Z
 #define SEATALK_LATLON_Z 0x0

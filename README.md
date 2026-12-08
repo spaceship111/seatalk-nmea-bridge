@@ -3,7 +3,7 @@
 > [!WARNING]
 > **Work in progress. Not ready for production use.** Firmware, wiring, and bench validation are unfinished. Do not flash this onto a boat without your own testing. WiFi credentials in this tree are placeholders (`your-ssid` / `your-password`). If those are left as-is, the firmware starts an access point `seatalk-bridge` with password `change-me`, which is also a placeholder.
 
-ESP32 firmware that bridges Raymarine Seatalk 1 and NMEA 0183 on a DevKitC-style ESP32-WROOM-32E board. Apparent wind, depth, and water speed leave the Seatalk bus as NMEA 0183, on the RS-422 wire and over WiFi UDP/TCP port 10110. GPS from the plotter is copied back onto Seatalk. NMEA 2000 is not implemented. GPIO4 and GPIO5 are left untouched so a later SN65HVD230 can sit on TWAI without moving these pins.
+ESP32 firmware that bridges Seatalk 1 and NMEA 0183 on a DevKitC-style ESP32-WROOM-32E board. Apparent wind, depth, and water speed leave the Seatalk bus as NMEA 0183, on the RS-422 wire and over WiFi UDP/TCP port 10110. GPS from the plotter is copied back onto Seatalk. NMEA 2000 is not implemented. GPIO4 and GPIO5 are left untouched so a later CAN transceiver can sit on TWAI without moving these pins.
 
 Wiring for the parts in this build (power, Seatalk optocouplers, NMEA RS-422) is in [HARDWARE.md](HARDWARE.md). That page is a plan. It is not a tested installation.
 
@@ -11,7 +11,7 @@ There is no board in this build. `make test` runs the host codec tests. `pio run
 
 ## Why Arduino
 
-The protocol codec is plain C++ and is tested on the host. The rest is UART2, a GPIO bit-bang, and a small UDP/TCP sender. Arduino on PlatformIO's `esp32dev` target is the DevKitC / WROOM-32 definition (4 MB flash, no PSRAM) with less boilerplate than ESP-IDF for that I/O. ESP-IDF would use the same pins and the same codec.
+The protocol codec is plain C++ and is tested on the host. The rest is UART2, a GPIO bit-bang, and a small UDP/TCP sender. Arduino on PlatformIO's `esp32dev` target is the DevKitC-style ESP32-WROOM-32E definition (4 MB flash, no PSRAM) with less boilerplate than ESP-IDF for that I/O. ESP-IDF would use the same pins and the same codec.
 
 Seatalk is not put on a hardware UART. The ESP32 UART only does 5–8 data bits, and the Seatalk 9th bit is a command flag, not parity. RX and TX are bit-banged on core 1. At 240 MHz one bit is `F_CPU/4800` cycles (50000). RMT was not used: the talker has to read the opto while it is transmitting so it can abort on a collision, and one loop keeps that next to the polarity code.
 
@@ -19,19 +19,19 @@ Seatalk is not put on a hardware UART. The ESP32 UART only does 5–8 data bits,
 
 | Function | GPIO | Notes |
 | --- | --- | --- |
-| USB log | 1 TX, 3 RX | CH340K console, 115200 8N1. Not used for Seatalk or NMEA. |
-| NMEA 0183 RX | 16 | UART2 RX, TTL into the Waveshare module RXD |
-| NMEA 0183 TX | 17 | UART2 TX, TTL into the Waveshare module TXD |
-| Seatalk RX | 26 | LTV-817 phototransistor. Not a 5 V or 12 V UART pin. |
-| Seatalk TX | 27 | LTV-817 LED. Open-collector onto the bus is the phototransistor, not the GPIO. |
+| USB log | 1 TX, 3 RX | Onboard USB-UART, 115200 8N1. Not used for Seatalk or NMEA. |
+| NMEA 0183 RX | 16 | UART2 RX, TTL into the isolated converter RXD |
+| NMEA 0183 TX | 17 | UART2 TX, TTL into the isolated converter TXD |
+| Seatalk RX | 26 | Optocoupler phototransistor. Not a 5 V or 12 V UART pin. |
+| Seatalk TX | 27 | Optocoupler LED. Open-collector onto the bus is the phototransistor, not the GPIO. |
 | Later NMEA 2000 | 4 TX, 5 RX | Reserved. Never configured. |
 | Do not use | 0, 2 | Strapping pins. |
 
-Connection diagrams for these pins, the opto paths, the Waveshare A/B pairs, and the 12 V feed are in [HARDWARE.md](HARDWARE.md).
+Connection diagrams for these pins, the opto paths, the converter A/B pairs, and the 12 V feed are in [HARDWARE.md](HARDWARE.md).
 
-GPIO26/27 are the Seatalk pair (the plan also allowed 32/33). Both are normal I/O, not strapping pins, and not the USB UART. This build assumes a WROOM-32E. A WROVER maps PSRAM onto GPIO16/17 and would collide with NMEA.
+GPIO26/27 are the Seatalk pair (the plan also allowed 32/33). Both are normal I/O, not strapping pins, and not the USB UART. This build assumes an ESP32-WROOM-32E. A module that maps PSRAM onto GPIO16/17 would collide with NMEA.
 
-The Waveshare TTL TO RS422 (B) is powered from the ESP32 3.3 V pin. Open both 120 ohm termination jumpers for a short NMEA run. Do not connect Seatalk 12 V or the yellow DATA wire to any ESP32 pin. The optocouplers are the only connection, and the Seatalk ground stays on the bus side of the optos.
+The isolated TTL↔RS-422 converter is powered from the ESP32 3.3 V pin. Open both 120 ohm termination jumpers for a short NMEA run. Do not connect Seatalk 12 V or the yellow DATA wire to any ESP32 pin. The optocouplers are the only connection, and the Seatalk ground stays on the bus side of the optos.
 
 ## Seatalk polarity
 
@@ -61,13 +61,13 @@ phototransistor emitter ---- Seatalk GND
 
 GPIO high lights the LED and pulls DATA to ground. GPIO low is idle/mark, so the pin rests near 0 V. This is inverted from a normal UART TX pin, on purpose. If the LED is instead fed from 3.3 V and the GPIO sinks it, set `SEATALK_TX_ACTIVE_HIGH` to 0.
 
-About 6 mA of LED current at 330 ohm. If a scope shows DATA not reaching a solid low once the real bus pull-ups are on, 220 ohm is still within the ESP32 pin and the LTV-817. That is a hardware change, not a firmware one.
+About 6 mA of LED current at 330 ohm. If a scope shows DATA not reaching a solid low once the real bus pull-ups are on, 220 ohm is still within the ESP32 pin and a PC817-class optocoupler. That is a hardware change, not a firmware one.
 
 ## NMEA 0183 polarity
 
 IEC 61162-1 / NMEA 0183: idle, mark, logic 1 is line A negative with respect to line B. A start bit is A positive with respect to B. The standard says this is inverted from a normal UART, and that many drivers invert inside the chip.
 
-The Waveshare TTL TO RS422 (B) is a generic isolated converter, not an NMEA-specific one. Its T+ terminal is the non-inverting driver output (RS-422 A / RS-485 A+). A TTL high makes T+ positive with respect to T-. Wired T+ to plotter A and T- to plotter B, a normal UART idle (pin high) is an NMEA space, not a mark.
+The isolated TTL↔RS-422 converter in this build is not an NMEA-specific driver. Its T+ terminal is the non-inverting driver output (RS-422 A / RS-485 A+). A TTL high makes T+ positive with respect to T-. Wired T+ to plotter A and T- to plotter B, a normal UART idle (pin high) is an NMEA space, not a mark.
 
 `NMEA_RX_INVERT` and `NMEA_TX_INVERT` therefore default to 1. Logical idle drives GPIO17 low, T+ sits negative of T-, and that is NMEA mark. Swapping the A/B pair is the same as clearing both flags. The wire path does not wait for WiFi.
 
@@ -100,7 +100,7 @@ Sentences go out as UDP broadcast to port **10110** and to every client of a TCP
 
 Apparent wind is taken only from real Seatalk datagrams. Nothing is sent until both angle and speed have been heard, and a value older than 2 s is dropped. The same 2 s limit applies to depth, water speed, and the log. Output is `$WIMWV` (reference `R`) and `$WIVWR`, talker `WI`, about twice a second, and the same cadence carries depth and speed when those datagrams are fresh. Wind sentences can be turned off with `-DNMEA_TX_MWV=0` or `-DNMEA_TX_VWR=0`. Depth and speed sentences use `-DNMEA_TX_DBT=0`, `-DNMEA_TX_DPT=0`, `-DNMEA_TX_VHW=0`, and `-DNMEA_TX_VLW=0`.
 
-Knauf rev 3.23 documents apparent wind only: 0x10 and 0x11, both mapped to MWV. There is no true-wind angle or speed datagram. 0x66 is an alarm-flag byte that mentions true-wind alarms; it is not a wind measurement, so this firmware does not emit `$WIMWV` with reference `T` or `$WIVWT`. It also does not synthesize true wind from apparent wind plus boat speed. A Raymarine wind display can compute true wind locally from apparent wind and the boat speed already on the bus. Knauf does not say that transmitting 0x20 or 0x52 is what makes that calculation happen, and this box does not claim that. The USB log lists every distinct Seatalk command byte and its count (`[st] new cmd XX` once, then `[st] cmds` every 10 s) so a bench run can show whether this gauge sends anything beyond 0x10 and 0x11.
+Knauf rev 3.23 documents apparent wind only: 0x10 and 0x11, both mapped to MWV. There is no true-wind angle or speed datagram. 0x66 is an alarm-flag byte that mentions true-wind alarms; it is not a wind measurement, so this firmware does not emit `$WIMWV` with reference `T` or `$WIVWT`. It also does not synthesize true wind from apparent wind plus boat speed. A Seatalk wind instrument can compute true wind locally from apparent wind and the boat speed already on the bus. Knauf does not say that transmitting 0x20 or 0x52 is what makes that calculation happen, and this box does not claim that. The USB log lists every distinct Seatalk command byte and its count (`[st] new cmd XX` once, then `[st] cmds` every 10 s) so a bench run can show whether this gauge sends anything beyond 0x10 and 0x11.
 
 Depth and water speed are copied off the bus only. DBT, DPT, and VHW from the plotter are not turned back into 0x00 or 0x20. GPS datagrams are unchanged.
 
@@ -136,7 +136,7 @@ NMEA in: RMC, GGA, GLL, and VTG. RMC status `V`, GGA quality 0, and GLL status `
 - 0xA5 GPS/DGPS info. The page marks parts of it unknown.
 - 0x90 and 0xA4 device identity. Other instruments do not need them to read position, and a made-up identity is not useful.
 - True-wind sentences (`MWV` with `T`, `VWT`). Knauf does not document a true-wind datagram, and apparent wind is not converted.
-- A second Seatalk GPS. Do not leave a Raystar talking on the same bus.
+- A second Seatalk GPS. Do not leave another Seatalk GPS talker on the same bus.
 
 The codec is original. Layouts were checked against Knauf rev 3.23 and the Tehani Seatalk addendum on the OpenCPN wiki. Source trees of other Seatalk projects were not copied.
 
@@ -149,7 +149,7 @@ pio run
 
 `make test` compiles the codec with the host g++ and does not need the board. It covers 9-bit frame assembly, the opto and RS-422 polarity flags, 0x10/0x11 through MWV and VWR, 0x00 through DBT and DPT, 0x20/0x26 through VHW, 0x21/0x22/0x25 through VLW, NMEA checksums (including the usual GGA `*47` and GLL `*31` vectors), and RMC/GGA/GLL/VTG into the Seatalk GPS datagrams above.
 
-`pio run` builds `esp32dev` (espressif32, Arduino). The USB chip is a CH340K; that only matters later, for a monitor at 115200. Do not run `pio run -t upload` until the wiring has been checked.
+`pio run` builds `esp32dev` (espressif32, Arduino). The console is the onboard USB-UART; that only matters later, for a monitor at 115200. Do not run `pio run -t upload` until the wiring has been checked.
 
 PlatformIO is not required for the host tests. The firmware target downloads the Espressif toolchain on first use.
 
@@ -157,7 +157,7 @@ PlatformIO is not required for the host tests. The firmware target downloads the
 
 Power and opto wiring are drawn in [HARDWARE.md](HARDWARE.md). Measure the buck at about 5 V before it touches the ESP32, and do not rewire a live Seatalk or NMEA bus. These checks come after that.
 
-1. Power the DevKit from USB. Do not connect 12 V to the ESP32. Confirm the boot log on the CH340 port at 115200. It prints the pin map and the invert flags. It must not print bare NMEA sentences; those are only on UART2 and WiFi.
+1. Power the board from USB. Do not connect 12 V to the ESP32. Confirm the boot log on the onboard USB-UART at 115200. It prints the pin map and the invert flags. It must not print bare NMEA sentences; those are only on UART2 and WiFi.
 2. GPIO27 should rest near 0 V (`SEATALK_TX_ACTIVE_HIGH` 1, LED off). GPIO26 should rest high (pull-up, LED off). GPIO17 should rest near 0 V (NMEA invert on). GPIO4 and GPIO5 should not be driven.
 3. With the RS-422 module powered and idle, T+ should be negative with respect to T-. If the plotter shows garbage, either swap each A/B pair or rebuild with `-DNMEA_RX_INVERT=0 -DNMEA_TX_INVERT=0`.
 4. No wind sentences appear until real 0x10 and 0x11 datagrams arrive, and no depth or speed sentences until 0x00, 0x20, or 0x26. A USB-RS422 dongle on the plotter side of the module is enough to watch them. The USB log's `[st] cmds` line is the list of command bytes actually seen.
@@ -169,10 +169,10 @@ Power and opto wiring are drawn in [HARDWARE.md](HARDWARE.md). Measure the buck 
 
 ## Confirm on the instruments
 
-These are not in the code because they depend on the Onwa menu and the opto wiring:
+These are not in the code because they depend on the chart plotter menu and the opto wiring:
 
 - Plotter baud, 4800 or 38400, and which sentences it actually transmits. This firmware reads RMC, GGA, GLL, and VTG. Position needs RMC, GGA, or GLL. Magnetic COG needs VTG's magnetic field, or RMC variation together with true COG. A plotter that sends only GGA still gets position and time onto Seatalk, and does not get SOG or COG.
-- A/B labelling on the Onwa versus the Waveshare T+/T- terminals. The idle-voltage check above is the one that matters.
+- A/B labelling on the chart plotter versus the converter T+/T- terminals. The idle-voltage check above is the one that matters.
 - Which wind sentence the plotter displays. Both MWV (apparent only) and VWR are sent until one is compiled out. If the wind instrument shows true wind, check `[st] cmds` before assuming a true-wind datagram exists; Knauf does not list one.
 - Depth display units. 0x00 is tenths of a foot even when Y&4 is set. Command 0x65, if it appears in the command log, is Knauf's "select fathom (feet/3.33)" display command. The stored depth is still feet. DBT fathoms are feet/6, and metres are feet times 0.3048. The "3.33" note is not used as a conversion factor.
 - 0x26 with E&2 set. Knauf still writes the speed field as knots and calls E&2 a display-in-MPH flag. VHW stays in knots. If the number is high by about 1.15, that flag was a unit change and needs a firmware correction.
